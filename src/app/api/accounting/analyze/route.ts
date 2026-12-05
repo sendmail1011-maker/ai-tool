@@ -149,29 +149,46 @@ ${taxonomyDescription(type!)}
 
 item 請用簡短文字描述該筆項目內容。`;
 
-  const response = await openai.responses.parse({
-    model: "gpt-4o-mini",
-    instructions,
-    input: imageBase64
-      ? [
-          {
-            role: "user" as const,
-            content: [
-              {
-                type: "input_text" as const,
-                text: text || "請直接讀取這張收據照片並擷取記帳資訊。",
-              },
-              {
-                type: "input_image" as const,
-                image_url: imageBase64,
-                detail: "auto" as const,
-              },
-            ],
-          },
-        ]
-      : text,
-    text: { format: zodTextFormat(TransactionAnalysis, "transaction_analysis") },
-  });
+  let response;
+  try {
+    response = await openai.responses.parse({
+      model: "gpt-4o-mini",
+      instructions,
+      input: imageBase64
+        ? [
+            {
+              role: "user" as const,
+              content: [
+                {
+                  type: "input_text" as const,
+                  text: text || "請直接讀取這張收據照片並擷取記帳資訊。",
+                },
+                {
+                  type: "input_image" as const,
+                  image_url: imageBase64,
+                  detail: "auto" as const,
+                },
+              ],
+            },
+          ]
+        : text,
+      text: { format: zodTextFormat(TransactionAnalysis, "transaction_analysis") },
+    });
+  } catch (err) {
+    console.error("[accounting/analyze] OpenAI request failed:", err);
+    const e = err as { status?: number; code?: string; type?: string };
+
+    if (e.code === "insufficient_quota" || e.code === "credit_balance_exhausted" || e.type === "insufficient_quota") {
+      return NextResponse.json({ error: "AI 額度不足，請聯絡管理員" }, { status: 503 });
+    }
+    if (e.status === 429) {
+      return NextResponse.json({ error: "AI 服務目前較忙碌，請稍後再試" }, { status: 429 });
+    }
+    if (e.status === 401) {
+      return NextResponse.json({ error: "AI 服務金鑰無效，請聯絡管理員" }, { status: 503 });
+    }
+    return NextResponse.json({ error: "AI 分析失敗，請稍後再試" }, { status: 502 });
+  }
 
   const analysis = response.output_parsed as {
     transactions: {
