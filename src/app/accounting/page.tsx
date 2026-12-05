@@ -140,6 +140,7 @@ export default function AccountingPage() {
 
   const [preview, setPreview] = useState<PreviewItem[] | null>(null);
   const [previewRawText, setPreviewRawText] = useState("");
+  const [manualNotice, setManualNotice] = useState(false);
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -256,9 +257,33 @@ export default function AccountingPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (data.code === "ai_quota_exhausted") {
+          // AI unavailable: fall back to manual entry through the same confirm sheet.
+          const group = groupsForType(formType)[0];
+          setPreview([
+            {
+              id: `${Date.now()}-manual`,
+              type: formType,
+              group,
+              subCategory: ACCOUNTING_TAXONOMY[group][0],
+              amount: 0,
+              item: text.trim(),
+              date: formDate,
+            },
+          ]);
+          setPreviewRawText(text.trim() || "（手動輸入）");
+          setManualNotice(true);
+          setConfirmError(null);
+          setText("");
+          setImagePreview(null);
+          setShowForm(false);
+          return;
+        }
         setFormError(data.error ?? "發生錯誤");
         return;
       }
+
+      setManualNotice(false);
 
       if (!data.transactions || data.transactions.length === 0) {
         setFormError("沒有辨識到任何項目，請重新輸入");
@@ -309,6 +334,15 @@ export default function AccountingPage() {
 
   async function handleConfirmPreview() {
     if (!preview || preview.length === 0) return;
+
+    if (preview.some((p) => !p.item.trim())) {
+      setConfirmError("請填寫項目描述");
+      return;
+    }
+    if (preview.some((p) => !(p.amount > 0))) {
+      setConfirmError("金額必須大於 0");
+      return;
+    }
 
     setConfirmSubmitting(true);
     setConfirmError(null);
@@ -664,6 +698,12 @@ export default function AccountingPage() {
                 取消
               </button>
             </div>
+
+            {manualNotice && (
+              <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-600">
+                AI 額度不足，已改為手動輸入，請自行填寫下列欄位（如需新增多筆，請分次記帳）。
+              </p>
+            )}
 
             <div className="flex-1 overflow-y-auto">
               {preview.length === 0 ? (

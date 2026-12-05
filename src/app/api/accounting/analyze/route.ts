@@ -179,7 +179,11 @@ item 請用簡短文字描述該筆項目內容。`;
     const e = err as { status?: number; code?: string; type?: string };
 
     if (e.code === "insufficient_quota" || e.code === "credit_balance_exhausted" || e.type === "insufficient_quota") {
-      return NextResponse.json({ error: "AI 額度不足，請聯絡管理員" }, { status: 503 });
+      // `code` lets the client fall back to manual entry instead of just showing an error.
+      return NextResponse.json(
+        { error: "AI 額度不足，請聯絡管理員", code: "ai_quota_exhausted" },
+        { status: 503 }
+      );
     }
     if (e.status === 429) {
       return NextResponse.json({ error: "AI 服務目前較忙碌，請稍後再試" }, { status: 429 });
